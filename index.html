@@ -86,8 +86,8 @@ h1 { font-family: var(--titulo); font-size: clamp(2.2rem, 6vw, 3.4rem); margin: 
 .hbar { margin-bottom: 14px; }
 .hbar .cab { display: flex; justify-content: space-between; gap: 12px; font-weight: 600; }
 .riel { height: 22px; background: rgba(255,255,255,.08); border-radius: 12px; overflow: hidden; }
-.relleno { height: 100%; width: 0; border-radius: 12px; background: var(--c, var(--brillo)); transition: width 1.3s cubic-bezier(.2,.8,.2,1); }
-.visto .relleno { width: var(--w); }
+.relleno { height: 100%; width: 0; border-radius: 12px; background: var(--c, var(--brillo)); }
+.pinta .relleno { width: var(--w); transition: width 1.3s cubic-bezier(.2,.8,.2,1); }
 
 .producto { text-align: center; }
 .foto { height: 210px; display: grid; place-items: center; border-radius: 12px; background: radial-gradient(circle, #ffffff 55%, #cfdcf7); margin-bottom: 14px; overflow: hidden; }
@@ -118,10 +118,10 @@ h1 { font-family: var(--titulo); font-size: clamp(2.2rem, 6vw, 3.4rem); margin: 
 .grafica { width: 100%; height: auto; max-height: 46vh; display: block; }
 .grafica text { font-family: var(--cuerpo); font-weight: 600; fill: #fff; }
 .grafica .eje { stroke: #7f93bd; stroke-width: 2; }
-.grafica .barra-g { transform-box: fill-box; transform: scaleY(0); transition: transform 1s cubic-bezier(.2,.8,.2,1); transition-delay: calc(var(--i) * .08s); }
+.grafica .barra-g { transform-box: fill-box; transform: scaleY(0); }
 .grafica .barra-g.arriba { transform-origin: 50% 100%; } .grafica .barra-g.abajo { transform-origin: 50% 0; }
-.visto .grafica .barra-g { transform: scaleY(1); }
-.visto .grafica.reinicia .barra-g { transform: scaleY(0); transition: none; }
+.grafica.pinta .barra-g { transform: scaleY(1); transition: transform 1s cubic-bezier(.2,.8,.2,1); transition-delay: calc(var(--i) * .08s); }
+.grafica.pinta.reinicia .barra-g { transform: scaleY(0); transition: none; }
 .lienzo { overflow-x: auto; } .lienzo svg { min-width: 760px; }
 
 .balance { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); align-items: start; }
@@ -605,6 +605,7 @@ footer { position: relative; z-index: 1; text-align: center; color: var(--suave)
   });
   var anio = 3;
   function pintaRazones() {
+    if (!$("#medidores").classList.contains("pinta")) return;
     $$(".medidor").forEach(function (m, i) {
       var v = RAZ[i][2][anio], aro = m.querySelector(".aro");
       aro.style.stroke = v < 0 ? "#FF7A8C" : "#4FD1A5";
@@ -682,7 +683,32 @@ footer { position: relative; z-index: 1; text-align: center; color: var(--suave)
     if (s.classList.contains("visto")) return;
     s.classList.add("visto");
     Array.prototype.forEach.call(s.querySelectorAll("[data-cuenta]"), contar);
-    if (s.id === "razones") setTimeout(pintaRazones, 150);
+  }
+
+  /* Las gráficas se vuelven a dibujar cada vez que regresan a la pantalla, subiendo o bajando */
+  var graficas = $$(".grafica, #medidores");
+  $$(".hbar").forEach(function (b) { if (graficas.indexOf(b.parentNode) < 0) graficas.push(b.parentNode); });
+  function vaciarMedidores() {
+    $$(".medidor .aro").forEach(function (aro) {
+      aro.style.transition = "none"; aro.style.strokeDashoffset = LARGO;
+    });
+  }
+  function revisarGraficas(h) {
+    graficas.forEach(function (g) {
+      var r = g.getBoundingClientRect(), puesta = g.classList.contains("pinta");
+      if (!puesta && r.top < h * 0.8 && r.bottom > h * 0.2) {
+        void g.getBoundingClientRect();
+        g.classList.add("pinta");
+        if (g.id === "medidores") {
+          $$(".medidor .aro").forEach(function (aro) { void aro.getBoundingClientRect(); aro.style.transition = ""; });
+          pintaRazones();
+        }
+      } else if (puesta && (r.bottom <= 0 || r.top >= h)) {
+        // Solo se reinicia cuando ya no se ve nada de ella.
+        g.classList.remove("pinta");
+        if (g.id === "medidores") vaciarMedidores();
+      }
+    });
   }
 
   /* Posición, menú y botones de pasar sección */
@@ -690,6 +716,7 @@ footer { position: relative; z-index: 1; text-align: center; color: var(--suave)
   function mirar() {
     pendiente = false;
     var h = window.innerHeight;
+    revisarGraficas(h);
     secciones.forEach(function (s, i) {
       var r = s.getBoundingClientRect();
       if (r.top < h * 0.78 && r.bottom > 0) entra(s);
